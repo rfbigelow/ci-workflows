@@ -1,0 +1,112 @@
+# ci-workflows
+
+Reusable GitHub Actions workflows for my projects, so CI looks the same everywhere.
+
+- `.github/workflows/standard.yml`: sets up the toolchain (with caching) and runs
+  `make setup lint test build`.
+- `.github/workflows/review.yml`: AI pull request review with Claude.
+- `templates/`: starter files to copy into a project.
+- `scripts/bootstrap.sh`: copies the right templates into a project.
+
+## The Makefile contract
+
+Every project has a Makefile with these targets. CI only ever calls them, so the
+workflows don't need to know anything about the language.
+
+| Target    | Does                                                         |
+|-----------|--------------------------------------------------------------|
+| `setup`   | Install dependencies (from a lockfile where there is one).   |
+| `lint`    | Formatting, static checks, type checks.                      |
+| `test`    | Run the tests.                                               |
+| `build`   | Produce build output, or just compile to prove it builds.    |
+| `release` | Optional. Not called by `standard.yml`.                      |
+
+Each target must work locally too: `make setup lint test build` on a clean
+checkout should behave as it does in CI.
+
+Toolchain prerequisites for caching:
+
+- **go**: `go.mod` and `go.sum` (version defaults to `go.mod`).
+- **python**: `requirements*.txt` or `pyproject.toml` (version defaults to `3.x`).
+- **node**: a committed lockfile; see [JS/TS projects](#jsts-projects).
+
+## Adopting in a repo
+
+```sh
+scripts/bootstrap.sh ~/repos/my-project go   # or python, node-pnpm, node-bun
+```
+
+This copies `.github/workflows/ci.yml`, `.github/workflows/review.yml`,
+`REVIEW.md` and, where a template exists, the Makefile and config files. Existing
+files are never overwritten. Then:
+
+1. Add the `CLAUDE_CODE_OAUTH_TOKEN` repository secret (`claude setup-token`).
+2. Fill in `REVIEW.md`.
+3. Run `make setup lint test build` locally and commit.
+
+Inputs to `standard.yml`:
+
+| Input             | Default | Notes                                              |
+|-------------------|---------|----------------------------------------------------|
+| `toolchain`       | —       | `go`, `python` or `node`                           |
+| `version`         | `""`    | Empty uses the toolchain's default (above)         |
+| `package_manager` | `pnpm`  | node only: `pnpm` or `bun`                         |
+| `skip_node`       | `false` | node+bun only: don't install Node LTS next to Bun  |
+
+### AI review
+
+`review.yml` reviews pull requests against the repo's `REVIEW.md`, falling
+back to `CLAUDE.md`. Blockers are posted as inline comments only. Everything
+else goes into one summary comment that ends with `RISK: low|high — <reason>`.
+Draft PRs are skipped. PRs from forks get no secrets, so they aren't reviewed.
+
+### Private repos
+
+Workflows in a private repo can only call reusable workflows from another
+private repo if that repo allows it. In **this** repo, go to
+**Settings → Actions → General → Access** and choose
+"Accessible from repositories owned by the user 'rfbigelow'".
+
+## Versioning
+
+Projects pin a major tag: `uses: rfbigelow/ci-workflows/.github/workflows/standard.yml@v1`.
+
+- Backwards-compatible changes: commit to `main`, then move the tag:
+  `git tag -f v1 && git push -f origin v1`.
+- Breaking changes (removed inputs, changed Makefile contract): tag `v2` and
+  update projects one at a time.
+
+## JS/TS projects
+
+Use toolchain `node` with `package_manager: pnpm` or `bun`.
+
+- **Bun** is the default for new TypeScript projects without native modules.
+- **Node + pnpm** for projects with native modules or that need to live a long time.
+- **Deno** is not supported. In October 2026 the Deno team announced one more
+  year of maintenance releases, after which development ends (~Oct 2027).
+
+`make lint` runs `tsc --noEmit` and `biome ci .`. Both runtimes strip types
+without checking them, so `tsc` is the only type check. Biome covers lint and
+format in one dependency.
+
+`package.json` needs:
+
+- pnpm: `"packageManager": "pnpm@<version>"` (CI reads the pnpm version from it).
+- bun: `"trustedDependencies": []` (or an explicit list).
+- devDependencies `typescript`, `@biomejs/biome`, and `@types/node` or `@types/bun`.
+
+### Supply-chain defaults
+
+These live in the templates, where you can see them, not hidden in CI:
+
+- **Frozen lockfile installs** (`make setup`): CI installs exactly what was
+  reviewed in the lockfile and never resolves new versions.
+- **Missing lockfile fails CI**: no lockfile means unreviewed resolution, so
+  `standard.yml` and `make setup` both refuse to continue.
+- **Dependency install scripts off**: postinstall scripts are the main way
+  malicious packages run code. Exceptions are listed explicitly in
+  `allowBuilds` (pnpm, `pnpm-workspace.yaml`) or `trustedDependencies` (Bun,
+  `package.json`). An empty Bun list also turns off Bun's built-in allowlist.
+- **Minimum release age of 3 days** (`minimumReleaseAge` in
+  `pnpm-workspace.yaml` / `bunfig.toml`): most malicious releases are caught
+  and pulled within days, so new versions wait before they can be installed.

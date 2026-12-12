@@ -1,0 +1,11 @@
+# pnpm settings (pnpm 11+ reads these from here, not from .npmrc).
+
+# Skip package versions published less than 3 days ago (value is in minutes).
+# Most malicious releases are found and unpublished within that window.
+minimumReleaseAge: 4320
+
+# Dependency build/install scripts are blocked unless listed here. Postinstall
+# scripts are the most common route for malicious packages, so each entry
+# should be a reviewed decision, e.g.:
+#   esbuild: true
+allowBuilds: {}

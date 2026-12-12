@@ -77,7 +77,8 @@ jobs:
           go-version: ${{ inputs.version }}
           go-version-file: ${{ inputs.version == '' && format('{0}/go.mod', inputs.working_directory) || '' }}
           cache: true
-          cache-dependency-path: ${{ inputs.working_directory }}/go.sum
+          # go.sum doesn't exist until a project has dependencies; fall back to go.mod.
+          cache-dependency-path: ${{ hashFiles(format('{0}/go.sum', inputs.working_directory)) != '' && format('{0}/go.sum', inputs.working_directory) || format('{0}/go.mod', inputs.working_directory) }}
 
       - if: inputs.toolchain == 'python'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

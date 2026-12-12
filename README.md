@@ -71,6 +71,7 @@ private repo if that repo allows it. In **this** repo, go to
 
 Projects pin a major tag: `uses: rfbigelow/ci-workflows/.github/workflows/standard.yml@v1`.
 
+- First release: after merging to `main`, `git tag v1 && git push origin v1`.
 - Backwards-compatible changes: commit to `main`, then move the tag:
   `git tag -f v1 && git push -f origin v1`.
 - Breaking changes (removed inputs, changed Makefile contract): tag `v2` and
@@ -91,9 +92,12 @@ format in one dependency.
 
 `package.json` needs:
 
+- `"type": "module"` (the tsconfig uses `nodenext`, which treats `.ts` files as
+  CommonJS without it).
 - pnpm: `"packageManager": "pnpm@<version>"` (CI reads the pnpm version from it).
 - bun: `"trustedDependencies": []` (or an explicit list).
-- devDependencies `typescript`, `@biomejs/biome`, and `@types/node` or `@types/bun`.
+- devDependencies `typescript`, `@biomejs/biome`, and `@types/node` or `@types/bun`
+  (`tsconfig.json` lists the one it uses under `types`; bootstrap sets it).
 
 ### Supply-chain defaults
 

@@ -62,7 +62,7 @@ case "$kind" in
     copy pnpm-workspace.yaml pnpm-workspace.yaml ;;
   node-bun)
     copy Makefile.node-bun Makefile
-    copy tsconfig.json tsconfig.json
+    sed 's/"types": \["node"\]/"types": ["bun"]/' "$templates/tsconfig.json" | put tsconfig.json
     copy bunfig.toml bunfig.toml ;;
 esac
 
@@ -73,7 +73,7 @@ Next steps:
   - Fill in REVIEW.md.
 EOF
 case "$kind" in
-  node-pnpm) echo '  - package.json: set "packageManager": "pnpm@<version>"; add devDependencies typescript, @biomejs/biome, @types/node.' ;;
-  node-bun)  echo '  - package.json: set "trustedDependencies": []; add devDependencies typescript, @biomejs/biome, @types/bun.' ;;
+  node-pnpm) echo '  - package.json: set "type": "module" and "packageManager": "pnpm@<version>"; add devDependencies typescript, @biomejs/biome, @types/node.' ;;
+  node-bun)  echo '  - package.json: set "type": "module" and "trustedDependencies": []; add devDependencies typescript, @biomejs/biome, @types/bun.' ;;
 esac
 echo "  - Commit the lockfile, then run 'make setup lint test build' locally."

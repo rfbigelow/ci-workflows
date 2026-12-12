@@ -46,12 +46,13 @@ files are never overwritten. Then:
 
 Inputs to `standard.yml`:
 
-| Input             | Default | Notes                                              |
-|-------------------|---------|----------------------------------------------------|
-| `toolchain`       | —       | `go`, `python` or `node`                           |
-| `version`         | `""`    | Empty uses the toolchain's default (above)         |
-| `package_manager` | `pnpm`  | node only: `pnpm` or `bun`                         |
-| `skip_node`       | `false` | node+bun only: don't install Node LTS next to Bun  |
+| Input               | Default | Notes                                              |
+|---------------------|---------|----------------------------------------------------|
+| `toolchain`         | —       | `go`, `python` or `node`                           |
+| `version`           | `""`    | Empty uses the toolchain's default (above)         |
+| `package_manager`   | `pnpm`  | node only: `pnpm` or `bun`                         |
+| `skip_node`         | `false` | node+bun only: don't install Node LTS next to Bun  |
+| `working_directory` | `.`     | Directory with the Makefile (e.g. in a monorepo)   |
 
 ### AI review
 
@@ -69,13 +70,40 @@ private repo if that repo allows it. In **this** repo, go to
 
 ## Versioning
 
-Projects pin a major tag: `uses: rfbigelow/ci-workflows/.github/workflows/standard.yml@v1`.
+Projects pin the major tag: `uses: rfbigelow/ci-workflows/.github/workflows/standard.yml@v1`.
 
-- First release: after merging to `main`, `git tag v1 && git push origin v1`.
-- Backwards-compatible changes: commit to `main`, then move the tag:
-  `git tag -f v1 && git push -f origin v1`.
-- Breaking changes (removed inputs, changed Makefile contract): tag `v2` and
-  update projects one at a time.
+Every release also gets a full version tag (`v1.0.0`, `v1.1.0`, ...) that never
+moves. `v1` points at the latest `v1.x.y`. If a release breaks a project, pin
+that project to the previous full version while you fix it.
+
+**Breaking (needs `v2`):** removing or renaming an input, changing a default
+(`package_manager`, default toolchain versions), changing the Makefile
+contract, adding a required secret, or needing a caller permission beyond what
+the templates grant (`contents: read`; for review also `pull-requests: write`,
+`id-token: write`).
+
+**Not breaking:** new optional inputs, new toolchains, fixes. Bumping an
+action's major version is a judgment call: read its changelog.
+
+**Releasing:**
+
+1. Merge to `main` and wait for the `self-test` workflow to pass. It runs
+   `standard.yml` from that commit against `tests/fixtures/`, lints the
+   workflows, and checks that the fixtures match `bootstrap.sh` output.
+2. Tag and move `v1`:
+   ```sh
+   git tag v1.2.0 && git tag -f v1 v1.2.0
+   git push origin v1.2.0 && git push -f origin v1
+   ```
+
+**Pinned actions:** third-party actions in the reusable workflows are pinned
+to commit SHAs (with the version in a comment). Dependabot opens weekly PRs
+to update them, so updates go through `self-test` like any other change.
+
+**Templates aren't versioned.** Makefiles, `tsconfig.json`, `biome.json` and
+the other config files are copied into a project once. Later template changes
+only reach a project if you copy them in by hand. Only the workflows update
+through `@v1`.
 
 ## JS/TS projects
 

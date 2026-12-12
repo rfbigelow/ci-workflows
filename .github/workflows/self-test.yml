@@ -1,0 +1,48 @@
+name: self-test
+
+# Runs the reusable workflows from this commit against the fixture projects.
+# Move the v1 tag only to a commit where this is green.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.yml templates/ci.yml templates/review.yml
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+      - name: Fixtures match templates
+        run: scripts/check-fixtures.sh
+
+  standard:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fixture: go
+            toolchain: go
+            package_manager: pnpm
+          - fixture: node-pnpm
+            toolchain: node
+            package_manager: pnpm
+          - fixture: node-bun
+            toolchain: node
+            package_manager: bun
+    uses: ./.github/workflows/standard.yml
+    with:
+      toolchain: ${{ matrix.toolchain }}
+      package_manager: ${{ matrix.package_manager }}
+      working_directory: tests/fixtures/${{ matrix.fixture }}

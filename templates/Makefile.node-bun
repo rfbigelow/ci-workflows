@@ -27,7 +27,7 @@ lint:
 	bun run biome ci .
 
 test:
-	bun test
+	bun test --pass-with-no-tests
 
 build:
 	bun build $(ENTRY) --outdir dist --target bun

@@ -1,0 +1,102 @@
+name: standard
+
+# Language-agnostic CI: set up the toolchain, then run the Makefile contract.
+# Callers pin a tag:
+#   uses: rfbigelow/ci-workflows/.github/workflows/standard.yml@v1
+
+on:
+  workflow_call:
+    inputs:
+      toolchain:
+        description: "go | python | node"
+        required: true
+        type: string
+      version:
+        description: "Toolchain version. Empty = go.mod (go), 3.x (python), lts/* (node+pnpm), latest (node+bun)."
+        required: false
+        type: string
+        default: ""
+      package_manager:
+        description: "node only: pnpm | bun"
+        required: false
+        type: string
+        default: pnpm
+      skip_node:
+        description: "node+bun only: skip installing Node LTS alongside Bun"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check toolchain input
+        env:
+          TOOLCHAIN: ${{ inputs.toolchain }}
+          PM: ${{ inputs.package_manager }}
+        run: |
+          case "$TOOLCHAIN" in
+            go|python|node) ;;
+            *) echo "::error::Unsupported toolchain '$TOOLCHAIN' (expected go, python or node)"; exit 1 ;;
+          esac
+          if [ "$TOOLCHAIN" = node ]; then
+            case "$PM" in
+              pnpm|bun) ;;
+              *) echo "::error::Unsupported package_manager '$PM' (expected pnpm or bun)"; exit 1 ;;
+            esac
+          fi
+
+      - uses: actions/checkout@v7
+
+      - name: Require lockfile
+        if: inputs.toolchain == 'node'
+        env:
+          PM: ${{ inputs.package_manager }}
+        run: |
+          lock=$([ "$PM" = pnpm ] && echo pnpm-lock.yaml || echo bun.lock)
+          [ -f "$lock" ] || { echo "::error::$lock is missing. Run '$PM install' locally and commit it."; exit 1; }
+
+      - if: inputs.toolchain == 'go'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ inputs.version }}
+          go-version-file: ${{ inputs.version == '' && 'go.mod' || '' }}
+          cache: true
+
+      - if: inputs.toolchain == 'python'
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.version || '3.x' }}
+          cache: pip
+          cache-dependency-path: |
+            **/requirements*.txt
+            **/pyproject.toml
+
+      # pnpm version comes from "packageManager" in package.json.
+      # It must be installed before setup-node so `cache: pnpm` can find the store.
+      - if: inputs.toolchain == 'node' && inputs.package_manager == 'pnpm'
+        uses: pnpm/action-setup@v6
+
+      - if: inputs.toolchain == 'node' && inputs.package_manager == 'pnpm'
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.version || 'lts/*' }}
+          cache: pnpm
+
+      # Some tooling in Bun projects still expects a Node binary on PATH.
+      - if: inputs.toolchain == 'node' && inputs.package_manager == 'bun' && !inputs.skip_node
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - if: inputs.toolchain == 'node' && inputs.package_manager == 'bun'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ inputs.version || 'latest' }}
+
+      - name: make setup lint test build
+        run: make setup lint test build

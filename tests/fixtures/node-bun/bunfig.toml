@@ -1,0 +1,4 @@
+[install]
+# Skip package versions published less than 3 days ago.
+# Most malicious releases are found and unpublished within that window.
+minimumReleaseAge = 259200  # 3 days, in seconds

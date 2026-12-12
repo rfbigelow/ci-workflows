@@ -75,6 +75,7 @@ Next steps:
   - Fill in REVIEW.md.
 EOF
 case "$kind" in
+  go)        echo '  - Add bin/ (build output) to .gitignore.' ;;
   node-pnpm) echo '  - package.json: set "type": "module" and "packageManager": "pnpm@<version>"; add devDependencies typescript, @biomejs/biome, @types/node.' ;;
   node-bun)  echo '  - package.json: set "type": "module" and "trustedDependencies": []; add devDependencies typescript, @biomejs/biome, @types/bun.' ;;
 esac

@@ -88,7 +88,9 @@ Use toolchain `node` with `package_manager: pnpm` or `bun`.
 
 `make lint` runs `tsc --noEmit` and `biome ci .`. Both runtimes strip types
 without checking them, so `tsc` is the only type check. Biome covers lint and
-format in one dependency.
+format in one dependency. The `biome.json` template switches to
+space indentation and skips `dist/`. Run `biome format --write .` once after
+adopting.
 
 `package.json` needs:
 

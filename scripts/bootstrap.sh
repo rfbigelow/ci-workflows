@@ -59,10 +59,12 @@ case "$kind" in
   node-pnpm)
     copy Makefile.node-pnpm Makefile
     copy tsconfig.json tsconfig.json
+    copy biome.json biome.json
     copy pnpm-workspace.yaml pnpm-workspace.yaml ;;
   node-bun)
     copy Makefile.node-bun Makefile
     sed 's/"types": \["node"\]/"types": ["bun"]/' "$templates/tsconfig.json" | put tsconfig.json
+    copy biome.json biome.json
     copy bunfig.toml bunfig.toml ;;
 esac
 

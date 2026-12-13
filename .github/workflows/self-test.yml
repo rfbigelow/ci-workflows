@@ -46,3 +46,8 @@ jobs:
       toolchain: ${{ matrix.toolchain }}
       package_manager: ${{ matrix.package_manager }}
       working_directory: tests/fixtures/${{ matrix.fixture }}
+
+  openspec:
+    uses: ./.github/workflows/openspec.yml
+    with:
+      working_directory: tests/fixtures/openspec

@@ -1,0 +1,71 @@
+name: openspec
+
+# Validate the calling repo's OpenSpec specs and changes. Toolchain-independent:
+# it only needs the openspec/ directory, not the project's Makefile.
+# Callers pin a tag:
+#   uses: rfbigelow/ci-workflows/.github/workflows/openspec.yml@v1
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "OpenSpec CLI version (@fission-ai/openspec)"
+        required: false
+        type: string
+        default: "2.1.1"
+      resolve_before:
+        description: "Resolve the CLI's dependencies as of this time (npm --before). Must be after `version` was published. Empty = latest matching."
+        required: false
+        type: string
+        default: "2026-11-20T00:00:00Z"
+      strict:
+        description: "Pass --strict (warnings fail the check)"
+        required: false
+        type: boolean
+        default: true
+      working_directory:
+        description: "Directory containing openspec/, relative to the repo root"
+        required: false
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require openspec/
+        run: |
+          [ -f openspec/config.yaml ] || [ -d openspec/specs ] || [ -d openspec/changes ] || {
+            echo "::error::No OpenSpec root in '$PWD'. Run 'openspec init', or set working_directory."
+            exit 1
+          }
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          # No lockfile to key a cache on; don't let a caller's package.json turn one on.
+          package-manager-cache: false
+
+      # The CLI is pinned; its dependencies use version ranges. --before freezes
+      # what those ranges resolve to, and install scripts are turned off.
+      - name: openspec validate
+        env:
+          OPENSPEC_VERSION: ${{ inputs.version }}
+          NPM_CONFIG_BEFORE: ${{ inputs.resolve_before }}
+          NPM_CONFIG_IGNORE_SCRIPTS: "true"
+          NPM_CONFIG_UPDATE_NOTIFIER: "false"
+          STRICT: ${{ inputs.strict }}
+        run: |
+          [ -n "$NPM_CONFIG_BEFORE" ] || unset NPM_CONFIG_BEFORE
+          flags=(--all --no-interactive)
+          [ "$STRICT" = true ] && flags+=(--strict)
+          npm exec --yes --package="@fission-ai/openspec@$OPENSPEC_VERSION" -- \
+            openspec validate "${flags[@]}"

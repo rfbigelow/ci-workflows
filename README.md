@@ -5,6 +5,7 @@ Reusable GitHub Actions workflows for my projects, so CI looks the same everywhe
 - `.github/workflows/standard.yml`: sets up the toolchain (with caching) and runs
   `make setup lint test build`.
 - `.github/workflows/review.yml`: AI pull request review with Claude.
+- `.github/workflows/openspec.yml`: validates OpenSpec specs and changes.
 - `templates/`: starter files to copy into a project.
 - `scripts/bootstrap.sh`: copies the right templates into a project.
 
@@ -61,6 +62,43 @@ back to `CLAUDE.md`. Blockers are posted as inline comments only. Everything
 else goes into one summary comment that ends with `RISK: low|high — <reason>`.
 Draft PRs are skipped. PRs from forks get no secrets, so they aren't reviewed.
 
+Build, lint, tests and spec validation are left to CI. The reviewer is told
+not to run them or ask the author to confirm them.
+
+### OpenSpec
+
+`openspec.yml` runs `openspec validate --all --strict` on the repo's
+`openspec/` directory. It doesn't depend on the toolchain or the Makefile, so
+it runs as its own job. Add it to `ci.yml` in repos that use OpenSpec:
+
+```yaml
+  openspec:
+    uses: rfbigelow/ci-workflows/.github/workflows/openspec.yml@v1
+```
+
+It fails if there is no OpenSpec root (`openspec/config.yaml`, `specs/` or
+`changes/`) in `working_directory`. Spec stores aren't supported.
+
+| Input               | Default                | Notes                                         |
+|---------------------|------------------------|-----------------------------------------------|
+| `version`           | `2.1.1`                | `@fission-ai/openspec` version                 |
+| `resolve_before`    | `2026-11-20T00:00:00Z` | npm `--before` for the CLI's dependencies      |
+| `strict`            | `true`                 | Warnings fail the check                        |
+| `working_directory` | `.`                    | Directory containing `openspec/`               |
+
+The CLI is pinned, but its dependencies use version ranges and there's no
+lockfile. `resolve_before` makes npm resolve those ranges as they stood just
+after the pinned version came out, so a newly published dependency can't
+reach CI, and install scripts are turned off. If you override `version` with
+a newer release, also set `resolve_before` to a time after it was published,
+or npm won't find it.
+
+**Bumping the CLI:** Dependabot can't see these defaults. To bump, change
+`version` and `resolve_before` together (`npm view @fission-ai/openspec time`
+gives publish dates; a day or so after is fine). Run the new version locally
+on a real repo first: new releases can add checks that fail under `--strict`.
+That makes a bump a judgment call, like an action's major version.
+
 ### Private repos
 
 Workflows in a private repo can only call reusable workflows from another
@@ -88,7 +126,8 @@ action's major version is a judgment call: read its changelog.
 **Releasing:**
 
 1. Merge to `main` and wait for the `self-test` workflow to pass. It runs
-   `standard.yml` from that commit against `tests/fixtures/`, lints the
+   `standard.yml` and `openspec.yml` from that commit against
+   `tests/fixtures/`, lints the
    workflows, and checks that the fixtures match `bootstrap.sh` output.
 2. Tag and move `v1`:
    ```sh

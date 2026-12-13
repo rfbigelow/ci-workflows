@@ -1,0 +1,5 @@
+schema: spec-driven
+
+context: |
+  Fixture for ci-workflows' self-test: the smallest OpenSpec tree that
+  `openspec validate --all --strict` accepts, with one spec and one change.

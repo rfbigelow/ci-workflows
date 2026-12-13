@@ -80,3 +80,6 @@ case "$kind" in
   node-bun)  echo '  - package.json: set "type": "module" and "trustedDependencies": []; add devDependencies typescript, @biomejs/biome, @types/bun.' ;;
 esac
 echo "  - Commit the lockfile, then run 'make setup lint test build' locally."
+if [ -d "$target/openspec" ]; then
+  echo '  - openspec/ found: add a job to ci.yml that calls rfbigelow/ci-workflows/.github/workflows/openspec.yml@v1 (see README).'
+fi

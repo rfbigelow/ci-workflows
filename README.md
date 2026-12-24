@@ -6,6 +6,9 @@ Reusable GitHub Actions workflows for my projects, so CI looks the same everywhe
   `make setup lint test build`.
 - `.github/workflows/review.yml`: AI pull request review with Claude.
 - `.github/workflows/openspec.yml`: validates OpenSpec specs and changes.
+- `.github/workflows/release.yml`: release PRs, changelogs and GitHub Releases
+  with release-please.
+- `.github/workflows/pr-title.yml`: checks that PR titles are Conventional Commits.
 - `templates/`: starter files to copy into a project.
 - `scripts/bootstrap.sh`: copies the right templates into a project.
 
@@ -20,7 +23,7 @@ workflows don't need to know anything about the language.
 | `lint`    | Formatting, static checks, type checks.                      |
 | `test`    | Run the tests.                                               |
 | `build`   | Produce build output, or just compile to prove it builds.    |
-| `release` | Optional. Not called by `standard.yml`.                      |
+| `release` | Optional. Put files to release in `dist/`; `VERSION` is the tag. |
 
 Each target must work locally too: `make setup lint test build` on a clean
 checkout should behave as it does in CI.
@@ -36,6 +39,8 @@ Toolchain prerequisites for caching:
 ```sh
 scripts/bootstrap.sh ~/repos/my-project go   # or python, node-pnpm, node-bun
 ```
+
+Add `--release` to set up [releases](#releases) too.
 
 This copies `.github/workflows/ci.yml`, `.github/workflows/review.yml`,
 `REVIEW.md` and, where a template exists, the Makefile and config files. Existing
@@ -54,6 +59,8 @@ Inputs to `standard.yml`:
 | `package_manager`   | `pnpm`  | node only: `pnpm` or `bun`                         |
 | `skip_node`         | `false` | node+bun only: don't install Node LTS next to Bun  |
 | `working_directory` | `.`     | Directory with the Makefile (e.g. in a monorepo)   |
+| `ref`               | `""`    | Git ref to check out; empty is the triggering commit |
+| `release_version`   | `""`    | Also run `make release`; set by `release.yml`      |
 
 ### AI review
 
@@ -99,6 +106,76 @@ gives publish dates; a day or so after is fine). Run the new version locally
 on a real repo first: new releases can add checks that fail under `--strict`.
 That makes a bump a judgment call, like an action's major version.
 
+### Releases
+
+`release.yml` uses [release-please](https://github.com/googleapis/release-please).
+On each push to `main` it updates a release PR with the next version and
+`CHANGELOG.md`, based on the commits since the last release. **Merge that PR to
+release.** The workflow then tags the commit, runs
+`make setup lint test build release` on the tag if `toolchain` is set, attaches
+the files in `dist/`, and publishes the GitHub Release. If the build fails, the
+release stays a draft: re-run the failed jobs. The tag can't be reused for a
+code fix, so for that, delete the draft and release a new patch version.
+
+| Commit                       | Changelog | Version (from 1.0) | Version (before 1.0) |
+|------------------------------|-----------|--------------------|----------------------|
+| `feat!:`, `fix!:`, ...       | yes       | major              | minor                |
+| `feat:`                      | yes       | minor              | minor                |
+| `fix:`                       | yes       | patch              | patch                |
+| `docs:`, `chore:`, `ci:`, ... | no       | none               | none                 |
+
+`pr-title.yml` checks PR titles, because a squash merge turns the title into the
+commit subject. Merge commits don't work well here: release-please reads both
+the commits and the PR title in the merge commit, so changes are listed twice.
+
+Setup, once for all repos:
+
+1. [Create a GitHub App](https://github.com/settings/apps/new) with the webhook
+   off and these repository permissions: Contents, Issues and Pull requests, all
+   read and write. It's needed because PRs opened with the built-in
+   `GITHUB_TOKEN` don't trigger CI.
+2. Generate a private key.
+
+Setup, in each repo:
+
+1. Run `bootstrap.sh` with `--release`, or copy the four files by hand.
+2. Install the App on the repo, then add its client ID and key:
+   ```sh
+   gh variable set RELEASE_APP_CLIENT_ID --body <client-id>
+   gh secret set RELEASE_APP_PRIVATE_KEY < key.pem
+   ```
+3. Allow only squash merges, with the PR title and description as the message:
+   ```sh
+   gh api -X PATCH repos/{owner}/{repo} \
+     -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
+     -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY
+   ```
+4. If the repo already has releases, put the latest version in
+   `.release-please-manifest.json`, e.g. `{".": "1.4.0"}`. Otherwise the first
+   release is `initial-version` (`0.1.0`) and covers the whole history. To start
+   later, set `bootstrap-sha` in `release-please-config.json` to the full SHA of
+   the commit before the first one to include.
+
+To edit the notes, change both the release PR's description (used for the GitHub
+Release) and `CHANGELOG.md` on its branch, just before merging: release-please
+rewrites them when new changes land.
+
+Keep `draft` and `force-tag-creation` in `release-please-config.json`. Without
+the first, a release is public before its files are attached. Without the second,
+a draft has no tag to build from.
+
+| Input             | Default | Notes                                                 |
+|-------------------|---------|-------------------------------------------------------|
+| `app_client_id`   | —       | The App's client ID                                   |
+| `toolchain`       | `""`    | As in `standard.yml`; empty means notes only, no files |
+| `version`         | `""`    | As in `standard.yml`                                  |
+| `package_manager` | `pnpm`  | As in `standard.yml`                                  |
+| `skip_node`       | `false` | As in `standard.yml`                                  |
+
+Only the Go Makefile template has a `release` target. It builds for Linux and
+macOS on amd64 and arm64; set `PLATFORMS` to change that. The release files live
+at the repo root, so monorepos with several packages aren't supported.
+
 ### Private repos
 
 Workflows in a private repo can only call reusable workflows from another
@@ -118,7 +195,7 @@ that project to the previous full version while you fix it.
 (`package_manager`, default toolchain versions), changing the Makefile
 contract, adding a required secret, or needing a caller permission beyond what
 the templates grant (`contents: read`; for review also `pull-requests: write`,
-`id-token: write`).
+`id-token: write`; for release `contents: write`).
 
 **Not breaking:** new optional inputs, new toolchains, fixes. Bumping an
 action's major version is a judgment call: read its changelog.
@@ -127,8 +204,9 @@ action's major version is a judgment call: read its changelog.
 
 1. Merge to `main` and wait for the `self-test` workflow to pass. It runs
    `standard.yml` and `openspec.yml` from that commit against
-   `tests/fixtures/`, lints the
-   workflows, and checks that the fixtures match `bootstrap.sh` output.
+   `tests/fixtures/`, lints the workflows, and checks that the fixtures match
+   `bootstrap.sh` output. For `release.yml` it only covers the build, so try
+   other changes to that workflow in a real project before moving `v1`.
 2. Tag and move `v1`:
    ```sh
    git tag v1.2.0 && git tag -f v1 v1.2.0

@@ -1,0 +1,120 @@
+name: release
+
+# Releases driven by Conventional Commits, using release-please:
+#   1. Keeps a release PR open with the next version and CHANGELOG.md.
+#   2. When that PR is merged, tags the commit and drafts a GitHub Release.
+#   3. If `toolchain` is set, runs `make setup lint test build release` on the
+#      tag and attaches the files in dist/.
+#   4. Publishes the release.
+# The release stays a draft if step 3 fails; re-run the failed jobs to finish it.
+#
+# Callers pin a tag:
+#   uses: rfbigelow/ci-workflows/.github/workflows/release.yml@v1
+# The caller must grant `contents: write`; a called workflow can't exceed it.
+
+on:
+  workflow_call:
+    inputs:
+      app_client_id:
+        description: "Client ID of the GitHub App that opens release PRs"
+        required: true
+        type: string
+      toolchain:
+        description: "go | python | node. Empty = release notes only, no `make release`."
+        required: false
+        type: string
+        default: ""
+      version:
+        description: "Toolchain version, as in standard.yml"
+        required: false
+        type: string
+        default: ""
+      package_manager:
+        description: "node only: pnpm | bun"
+        required: false
+        type: string
+        default: pnpm
+      skip_node:
+        description: "node+bun only: skip installing Node LTS alongside Bun"
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      RELEASE_APP_PRIVATE_KEY:
+        required: true
+    outputs:
+      release_created:
+        description: "'true' if this run created a release"
+        value: ${{ jobs.release-please.outputs.release_created }}
+      tag_name:
+        description: "Tag of the release, e.g. v1.2.0"
+        value: ${{ jobs.release-please.outputs.tag_name }}
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # PRs opened with GITHUB_TOKEN don't trigger workflows, so CI would never
+      # run on the release PR. An App token doesn't have that limit.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ inputs.app_client_id }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+  # Runs project code, so it only gets a read token. The files go to `publish`
+  # as a workflow artifact.
+  build:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true' && inputs.toolchain != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/standard.yml
+    with:
+      toolchain: ${{ inputs.toolchain }}
+      version: ${{ inputs.version }}
+      package_manager: ${{ inputs.package_manager }}
+      skip_node: ${{ inputs.skip_node }}
+      ref: ${{ needs.release-please.outputs.tag_name }}
+      release_version: ${{ needs.release-please.outputs.tag_name }}
+
+  publish:
+    needs: [release-please, build]
+    # `build` is skipped for notes-only releases; that must not skip this job.
+    if: >-
+      !cancelled() &&
+      needs.release-please.outputs.release_created == 'true' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - if: needs.build.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Attach files
+        if: needs.build.result == 'success'
+        run: find dist -type f -exec gh release upload "$TAG" --clobber {} +
+
+      - name: Publish
+        run: gh release edit "$TAG" --draft=false

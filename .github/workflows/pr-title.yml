@@ -1,0 +1,34 @@
+name: pr-title
+
+# Check that a PR title is a Conventional Commit. With squash merges the title
+# becomes the commit subject, which decides the next version and the changelog.
+# Callers pin a tag:
+#   uses: rfbigelow/ci-workflows/.github/workflows/pr-title.yml@v1
+# Trigger it on `edited` too, so fixing the title re-runs the check.
+
+on:
+  workflow_call:
+    inputs:
+      title:
+        description: "Title to check. Empty = the pull request's title."
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conventional Commit title
+        env:
+          # Untrusted text: only ever read it from the environment.
+          TITLE: ${{ inputs.title || github.event.pull_request.title }}
+        run: |
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          pattern="^($types)(\([^()]+\))?!?: [^ ]"
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::PR title must look like 'type: summary', 'type(scope): summary' or 'type!: summary' (breaking). Types: ${types//|/, }."
+            exit 1
+          fi

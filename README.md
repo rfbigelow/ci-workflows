@@ -162,6 +162,7 @@ Setup, in each repo:
    release is `initial-version` (`0.1.0`) and covers the whole history. To start
    later, set `bootstrap-sha` in `release-please-config.json` to the full SHA of
    the commit before the first one to include.
+5. Once the setup is merged, [protect `main`](#protecting-main).
 
 To edit the notes, change both the release PR's description (used for the GitHub
 Release) and `CHANGELOG.md` on its branch, just before merging: release-please
@@ -182,6 +183,30 @@ a draft has no tag to build from.
 Only the Go Makefile template has a `release` target. It builds for Linux and
 macOS on amd64 and arm64; set `PLATFORMS` to change that. The release files live
 at the repo root, so monorepos with several packages aren't supported.
+
+### Protecting `main`
+
+A push to `main` can start a release, so `templates/ruleset.json` lets changes in
+only through a squash-merged PR with passing checks, and blocks force-pushes and
+deletion. Nobody can bypass it; in an emergency, disable it in
+**Settings → Rules**. From the project, run:
+
+```sh
+gh api -X POST repos/{owner}/{repo}/rulesets --input ~/repos/ci-workflows/templates/ruleset.json
+```
+
+It requires `ci / ci` and `pr-title / check`. If the project uses OpenSpec, add
+`openspec / validate` too.
+
+**Required checks match by name.** After renaming a job, or changing a matrix
+that is part of its name, update the ruleset. Otherwise PRs wait forever for a
+check marked "Expected".
+
+Left off on purpose:
+
+- **Approvals:** you can't approve your own PR, so a solo maintainer couldn't merge.
+- **The AI review:** an outage or expired token would block every merge.
+- **Up-to-date branches:** extra CI runs for little gain when working alone.
 
 ### Private repos
 
@@ -210,6 +235,15 @@ action's major version is a judgment call: read its changelog.
 **Releasing:** this repo uses its own `release.yml`, called by
 `self-release.yml`. PR titles are Conventional Commits; use `!` for anything
 breaking in the list above.
+
+The type follows what changes for the projects that use this repo, not which
+files changed. Templates are part of what it provides:
+
+| Change                                                        | Type    |
+|---------------------------------------------------------------|---------|
+| Add a workflow, input or template, or a capability to one     | `feat:` |
+| Correct one that is broken or produces something wrong        | `fix:`  |
+| Reword the README or a comment, including in a template       | `docs:` |
 
 1. Squash-merge PRs to `main`. A `feat:` or `fix:` opens or updates the release PR.
 2. Merge the release PR. `self-release.yml` runs `self-test` on that commit,

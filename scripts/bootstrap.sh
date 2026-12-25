@@ -102,7 +102,7 @@ case "$kind" in
 esac
 echo "  - Commit the lockfile, then run 'make setup lint test build' locally."
 if $release; then
-  echo '  - Releases: add the RELEASE_APP_CLIENT_ID variable and RELEASE_APP_PRIVATE_KEY secret, and allow only squash merges (see "Releases" in the README).'
+  echo '  - Releases: add the RELEASE_APP_CLIENT_ID variable and RELEASE_APP_PRIVATE_KEY secret, allow only squash merges, and protect main (see "Releases" in the README).'
 fi
 if [ -d "$target/openspec" ]; then
   echo '  - openspec/ found: add a job to ci.yml that calls rfbigelow/ci-workflows/.github/workflows/openspec.yml@v1 (see README).'

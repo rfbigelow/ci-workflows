@@ -3,6 +3,11 @@ name: self-test
 # Runs the reusable workflows from this commit against the fixture projects.
 # On main, self-release.yml calls this and only releases if it passes.
 
+#
+# The "main requires self-test" ruleset requires these jobs by name. After
+# renaming one or changing the `standard` matrix, update the ruleset too, or PRs
+# will wait forever for the old name.
+
 on:
   pull_request:
   workflow_call:

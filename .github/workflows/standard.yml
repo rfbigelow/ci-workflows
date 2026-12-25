@@ -33,6 +33,16 @@ on:
         required: false
         type: string
         default: "."
+      ref:
+        description: "Git ref to check out. Empty = the commit that triggered the run."
+        required: false
+        type: string
+        default: ""
+      release_version:
+        description: "Also run `make release` with this VERSION and upload dist/ as the artifact `release-dist`. Used by release.yml."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -62,6 +72,8 @@ jobs:
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Require lockfile
         if: inputs.toolchain == 'node'
@@ -116,3 +128,16 @@ jobs:
 
       - name: make setup lint test build
         run: make setup lint test build
+
+      - name: make release
+        if: inputs.release_version != ''
+        env:
+          VERSION: ${{ inputs.release_version }}
+        run: make release
+
+      - if: inputs.release_version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: ${{ inputs.working_directory }}/dist/
+          if-no-files-found: error

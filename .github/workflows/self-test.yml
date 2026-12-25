@@ -21,7 +21,7 @@ jobs:
           go-version: stable
           cache: false
       - name: actionlint
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.yml templates/ci.yml templates/review.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.yml templates/ci.yml templates/review.yml templates/release.yml templates/pr-title.yml
       - name: shellcheck
         run: shellcheck scripts/*.sh
       - name: Fixtures match templates
@@ -46,6 +46,35 @@ jobs:
       toolchain: ${{ matrix.toolchain }}
       package_manager: ${{ matrix.package_manager }}
       working_directory: tests/fixtures/${{ matrix.fixture }}
+
+  # The build half of release.yml. The rest needs a GitHub App and a real
+  # release, so it can't run here.
+  release-build:
+    uses: ./.github/workflows/standard.yml
+    with:
+      toolchain: go
+      working_directory: tests/fixtures/go
+      release_version: v0.0.0-test
+
+  release-files:
+    needs: release-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist
+      - name: Check archives and checksums
+        working-directory: dist
+        run: |
+          ls -l
+          [ "$(find . -name '*_v0.0.0-test_*.tar.gz' | wc -l)" -eq 4 ]
+          sha256sum --check --strict checksums.txt
+
+  pr-title:
+    uses: ./.github/workflows/pr-title.yml
+    with:
+      title: "feat(scope)!: a valid title"
 
   openspec:
     uses: ./.github/workflows/openspec.yml

@@ -1,0 +1,24 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# Never cancel a release halfway through.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: rfbigelow/ci-workflows/.github/workflows/release.yml@v1
+    with:
+      app_client_id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+      # toolchain: go          # set to build with `make release` and attach dist/
+      # package_manager: pnpm  # node only: pnpm | bun
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}

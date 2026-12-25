@@ -1,12 +1,11 @@
 name: self-test
 
 # Runs the reusable workflows from this commit against the fixture projects.
-# Move the v1 tag only to a commit where this is green.
+# On main, self-release.yml calls this and only releases if it passes.
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read

@@ -69,6 +69,13 @@ back to `CLAUDE.md`. Blockers are posted as inline comments only. Everything
 else goes into one summary comment that ends with `RISK: low|high — <reason>`.
 Draft PRs are skipped. PRs from forks get no secrets, so they aren't reviewed.
 
+Release PRs are skipped too, because they are generated from commits that were
+already reviewed. A PR counts as one only if the release bot opened it, on a
+`release-please--branches--*` branch in the same repo, and the bot made the
+latest change. If a person pushes to the branch, that push is reviewed. The bot
+is the `release_bot` input: the login of your release App, by default
+`rfbigelow-release-bot[bot]`. Set it to `""` to review every PR.
+
 Build, lint, tests and spec validation are left to CI. The reviewer is told
 not to run them or ask the author to confirm them.
 

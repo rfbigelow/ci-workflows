@@ -7,6 +7,12 @@ name: review
 
 on:
   workflow_call:
+    inputs:
+      release_bot:
+        description: "Login of the App that opens release PRs, which aren't reviewed. Empty = review every PR."
+        required: false
+        type: string
+        default: "rfbigelow-release-bot[bot]"
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
@@ -15,7 +21,19 @@ permissions: {}
 
 jobs:
   review:
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    # Skip release PRs: their content is generated from commits that were already
+    # reviewed. A release PR is opened by the release bot, on a release-please
+    # branch in this repo, and the bot made the latest change. The last condition
+    # (github.actor) means a person's push to that branch still gets a review.
+    if: >-
+      github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft &&
+      !(
+        github.event.pull_request.user.login == inputs.release_bot &&
+        startsWith(github.event.pull_request.head.ref, 'release-please--branches--') &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.actor == inputs.release_bot
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: read

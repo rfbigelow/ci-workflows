@@ -7,6 +7,9 @@ name: pr-title
 # Trigger it on `edited` too, so fixing the title re-runs the check.
 
 on:
+  # For this repo's own PRs.
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
   workflow_call:
     inputs:
       title:

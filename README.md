@@ -207,18 +207,26 @@ the templates grant (`contents: read`; for review also `pull-requests: write`,
 **Not breaking:** new optional inputs, new toolchains, fixes. Bumping an
 action's major version is a judgment call: read its changelog.
 
-**Releasing:**
+**Releasing:** this repo uses its own `release.yml`, called by
+`self-release.yml`. PR titles are Conventional Commits; use `!` for anything
+breaking in the list above.
 
-1. Merge to `main` and wait for the `self-test` workflow to pass. It runs
-   `standard.yml` and `openspec.yml` from that commit against
-   `tests/fixtures/`, lints the workflows, and checks that the fixtures match
-   `bootstrap.sh` output. For `release.yml` it only covers the build, so try
-   other changes to that workflow in a real project before moving `v1`.
-2. Tag and move `v1`:
-   ```sh
-   git tag v1.2.0 && git tag -f v1 v1.2.0
-   git push origin v1.2.0 && git push -f origin v1
-   ```
+1. Squash-merge PRs to `main`. A `feat:` or `fix:` opens or updates the release PR.
+2. Merge the release PR. `self-release.yml` runs `self-test` on that commit,
+   publishes the release, then moves `v1` to it. If any step fails, `v1` stays
+   where it was.
+
+`self-test` runs `standard.yml` and `openspec.yml` against `tests/fixtures/`,
+lints the workflows, and checks that the fixtures match `bootstrap.sh` output.
+For `release.yml` it only covers the build, and it doesn't run `review.yml`. To
+try other changes to those, point a real project at the commit
+(`uses: ...@<sha>`) before merging the release PR.
+
+To move `v1` by hand, for example back to an earlier version:
+
+```sh
+git tag -f v1 v1.2.0^{} && git push -f origin v1
+```
 
 **Pinned actions:** third-party actions in the reusable workflows are pinned
 to commit SHAs (with the version in a comment). Dependabot opens weekly PRs
